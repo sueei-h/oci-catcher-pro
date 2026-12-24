@@ -1,0 +1,63 @@
+# ==============================================================================
+# OCI CATCHER PRO — CẤU HÌNH ĐA TÀI KHOẢN / ĐA MỤC TIÊU (config.yaml)
+# Chạy đồng thời nhiều tài khoản OCI (hoặc vừa săn ARM vừa săn AMD) trên cùng 1 VPS,
+# quản lý tập trung trên duy nhất 1 bảng Live Dashboard Telegram!
+# ==============================================================================
+
+telegram:
+  bot_token: "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"   # Hoặc đặt biến môi trường TELEGRAM_BOT_TOKEN
+  chat_id: "123456789"                                # Hoặc đặt biến môi trường TELEGRAM_CHAT_ID
+  dashboard_update_seconds: 30
+  interactive_commands: true
+
+state_dir: "./state"
+log_dir: "./logs"
+log_level: "INFO"
+
+# Cấu hình mặc định áp dụng chung cho mọi profile bên dưới (có thể ghi đè ở từng profile)
+defaults:
+  oci_config_file: "~/.oci/config"
+  ssh_key_file: "~/.ssh/id_ed25519.pub"
+  operating_system: "Canonical Ubuntu"
+  require_home_region: true
+  retry_min_seconds: 60
+  retry_max_seconds: 120
+  backoff_429_multiplier: 1.8
+  max_backoff_seconds: 600
+
+profiles:
+  # ── Ví dụ 1: Săn máy ARM Ampere trên tài khoản PAYG (khóa trần Free 4 OCPU / 24 GB) ──
+  - name: "acc1-payg-arm"
+    enabled: true
+    oci_profile: "DEFAULT"
+    display_name: "arm-main-server"
+    shape: "VM.Standard.A1.Flex"
+    ocpus: 4
+    memory_gb: 24
+    # Tự động xoay sang 2 OCPU / 12 GB nếu cụm 4 OCPU đang kín chỗ:
+    fallback_shapes:
+      - ocpus: 2
+        memory_gb: 12
+    account_tier: "payg_free_guard"
+    retry_min_seconds: 45
+    retry_max_seconds: 90
+
+  # ── Ví dụ 2: Săn máy ARM trên tài khoản Always Free mới (trần 2 OCPU / 12 GB) ──
+  - name: "acc2-free-arm"
+    enabled: false
+    oci_profile: "ACC2"
+    display_name: "arm-free-node"
+    shape: "VM.Standard.A1.Flex"
+    ocpus: 2
+    memory_gb: 12
+    account_tier: "free_new"
+
+  # ── Ví dụ 3: Săn thêm máy AMD Micro miễn phí ──
+  - name: "acc1-amd-micro"
+    enabled: false
+    oci_profile: "DEFAULT"
+    display_name: "amd-micro-1"
+    shape: "VM.Standard.E2.1.Micro"
+    ocpus: 1
+    memory_gb: 1
+    account_tier: "payg_free_guard"

@@ -1,0 +1,25 @@
+# Python & Virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Secrets, Credentials & Runtime State
+.env
+config.yaml
+*.pem
+*.key
+.oci/
+oci_config
+state/
+logs/
+*.log
+*.lock
+
+# Testing & OS
+.pytest_cache/
+.coverage
+.DS_Store
+Thumbs.db
