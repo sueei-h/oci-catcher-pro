@@ -77,6 +77,12 @@ def build_parser() -> argparse.ArgumentParser:
     # `unlock`
     sub.add_parser("unlock", help="Xóa khóa .caught.lock để cho phép săn máy mới")
 
+    # `setup` (Interactive step-by-step wizard — no nano required!)
+    sub.add_parser(
+        "setup",
+        help="Trình cài đặt tương tác hỏi-đáp từng bước (Dán thẳng key & config, không cần dùng nano)",
+    )
+
     return parser
 
 
@@ -238,6 +244,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     cmd = args.command or "run"
+
+    if cmd == "setup":
+        from oci_catcher.wizard import run_interactive_wizard
+        return run_interactive_wizard()
 
     try:
         app_cfg = load_config(config_path=args.config, env_path=args.env_file)

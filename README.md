@@ -16,44 +16,41 @@
 
 ---
 
-## 🚀 Hướng Dẫn Triển Khai Nhanh Trên VPS Linux
+## 🚀 Hướng Dẫn Triển Khai Nhanh Trên VPS Linux (Không Cần Dùng `nano`!)
 
-### Bước 1: Chuẩn bị khóa API Oracle (`~/.oci/config`) & SSH Key trên VPS
-1. Tạo cặp khóa SSH dùng để đăng nhập vào máy OCI sắp săn (nếu chưa có):
-   ```bash
-   ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519
-   ```
-2. Vào **Oracle Cloud Console** -> Góc phải trên **Profile** -> **My profile** -> **API keys** -> **Add API key** -> **Generate API key pair**:
-   * Tải **Private Key (`.pem`)** về lưu tại `~/.oci/oci_api_key.pem` trên VPS (`chmod 600 ~/.oci/oci_api_key.pem`).
-   * Copy đoạn **Configuration file preview** dán vào `~/.oci/config` trên VPS (sửa dòng `key_file=~/.oci/oci_api_key.pem`).
+### Chỉ cần chạy đúng 1 cụm lệnh — Trình Cài Đặt Hỏi-Đáp sẽ dẫn dắt từ A–Z:
+```bash
+git clone https://github.com/sueei-h/oci-catcher-pro.git
+cd oci-catcher-pro
+./install_vps.sh
+```
+
+Ngay sau khi cài xong môi trường, **Trình Cài Đặt Tương Tác (`./setup.sh` / `python main.py setup`)** sẽ tự động bật lên hỏi bạn lần lượt từng bước bằng tiếng Việt:
+1. **Nhập Telegram Bot Token & Chat ID.**
+2. **Chọn săn 1 tài khoản (`.env`) hay Đa tài khoản (`config.yaml`).**
+3. **Kết nối Oracle Cloud cực nhanh:** Bạn chỉ việc **Copy & Dán nguyên đoạn `Configuration file preview`** trên web Oracle + **Copy & Dán thẳng nội dung file `.pem`** vào cửa sổ terminal -> Tool tự động tạo `~/.oci/config`, lưu file `.pem`, khóa quyền bảo mật `chmod 600` chuẩn xác (không cần SFTP upload file hay gõ `nano`!).
+4. **Chọn gói bảo vệ Quota Guard** (`free_new` 2 OCPU/12GB hoặc `payg_free_guard` 4 OCPU/24GB cam kết 0đ hóa đơn), chọn dòng máy ARM/AMD, chọn tự tạo hoặc dán SSH Public Key.
+5. **Tự động chạy `check`** kiểm tra kết nối API + hạn mức ổ cứng 200GB ngay tại chỗ và hỏi bạn **Bật chạy ngầm 24/7 (Systemd)** chỉ với 1 phím `Enter`!
+
+*(Bất cứ lúc nào muốn đổi key, thêm tài khoản mới hoặc cấu hình lại mà không cần mở file, bạn chỉ cần gõ `./setup.sh`).*
 
 ---
 
-### Bước 2: Cài đặt & Cấu hình Tool
+### Các lệnh kiểm tra & quản lý thủ công (Tùy chọn)
 
-#### Cách 1: Chạy trực tiếp với Python + Systemd (Khuyên dùng, cực nhẹ RAM)
-```bash
-cd oci-catcher-pro
-chmod +x install_vps.sh
-./install_vps.sh
-```
-* **Nếu săn 1 tài khoản:** Mở file `.env` vừa tạo (`nano .env`), điền `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, chọn `ACCOUNT_TIER` (`free_new` cho acc mới 2 OCPU/12GB, hoặc `payg_free_guard` cho acc PAYG/acc cũ 4 OCPU/24GB). Các mục `SUBNET_ID`, `IMAGE_ID`, `AVAILABILITY_DOMAINS` có thể **bỏ trống** cho tool tự dò!
-* **Nếu săn nhiều tài khoản cùng lúc:** Copy `cp config.example.yaml config.yaml` rồi khai báo danh sách các `profiles:` trong `config.yaml` (khi có `config.yaml`, tool sẽ tự ưu tiên đọc file này).
-
-#### Kiểm tra thử (Read-only, không tạo máy) trước khi treo 24/7:
+#### Kiểm tra thử kết nối & hạn mức Quota (Read-only, không tạo máy):
 ```bash
 ./.venv/bin/python main.py check
 ```
 *(Tool sẽ in chi tiết tên Tenancy, Home Region, số OCPU/RAM và số GB ổ cứng đang dùng trên tổng 200 GB Free, cùng Subnet & Image tự tìm được).*
 
-*(Tùy chọn)* Nếu muốn xuất toàn bộ OCID cụ thể ra file `.env`:
+#### Mở lại trình nhập cấu hình từng bước bất cứ lúc nào:
 ```bash
-./.venv/bin/python main.py discover > .env
+./setup.sh
 ```
 
-#### Bật chạy ngầm 24/7 bằng Systemd:
+#### Xem trạng thái & log khi đang treo ngầm 24/7 bằng Systemd:
 ```bash
-sudo systemctl enable --now oci-catcher-pro
 sudo systemctl status oci-catcher-pro
 tail -f logs/oci-catcher.log
 ```

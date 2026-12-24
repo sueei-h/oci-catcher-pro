@@ -333,5 +333,61 @@ class TestCatcherWorkerEngine(unittest.TestCase):
             self.assertIn("node&amp;1", rendered)
 
 
+class TestInteractiveWizard(unittest.TestCase):
+    def test_parses_oci_preview_and_writes_clean_env_and_yaml(self) -> None:
+        from oci_catcher.wizard import _parse_oci_preview_block, _write_env_file, _write_yaml_file
+
+        preview = """
+[DEFAULT]
+user=ocid1.user.oc1..aaaa111
+fingerprint=aa:bb:cc:dd:ee
+tenancy=ocid1.tenancy.oc1..tttt222
+region=ap-singapore-1
+key_file=<path to your private keyfile> # TODO
+"""
+        parsed = _parse_oci_preview_block(preview)
+        self.assertEqual(parsed["user"], "ocid1.user.oc1..aaaa111")
+        self.assertEqual(parsed["fingerprint"], "aa:bb:cc:dd:ee")
+        self.assertEqual(parsed["tenancy"], "ocid1.tenancy.oc1..tttt222")
+        self.assertEqual(parsed["region"], "ap-singapore-1")
+
+        sample_prof = {
+            "name": "acc1",
+            "oci_config_file": "~/.oci/config",
+            "oci_profile": "DEFAULT",
+            "account_tier": "payg_free_guard",
+            "shape": "VM.Standard.A1.Flex",
+            "ocpus": 4.0,
+            "memory_gb": 24.0,
+            "fallback_shapes": "2:12",
+            "display_name": "oci-arm-1",
+            "operating_system": "Canonical Ubuntu",
+            "boot_volume_gb": None,
+            "ssh_key_file": "",
+            "ssh_public_key": "ssh-ed25519 AAAATEST user@pc",
+            "retry_min_seconds": 45.0,
+            "retry_max_seconds": 90.0,
+            "compartment_id": "",
+            "subnet_id": "",
+            "image_id": "",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            env_p = Path(tmp) / ".env"
+            _write_env_file(env_p, "123:TOKEN", "999888", sample_prof)
+            loaded_env = load_from_env(env_p)
+            self.assertTrue(loaded_env.telegram.enabled)
+            self.assertEqual(loaded_env.profiles[0].account_tier, AccountTier.PAYG_FREE_GUARD)
+            self.assertEqual(loaded_env.profiles[0].ocpus, 4.0)
+            self.assertEqual(len(loaded_env.profiles[0].all_shape_specs()), 2)
+            loaded_env.profiles[0].validate()
+
+            yaml_p = Path(tmp) / "config.yaml"
+            _write_yaml_file(yaml_p, "123:TOKEN", "999888", [sample_prof])
+            loaded_yaml = load_from_yaml(yaml_p)
+            self.assertEqual(len(loaded_yaml.profiles), 1)
+            self.assertEqual(loaded_yaml.profiles[0].display_name, "oci-arm-1")
+            loaded_yaml.profiles[0].validate()
+
+
 if __name__ == "__main__":
     unittest.main()
