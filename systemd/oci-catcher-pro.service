@@ -1,0 +1,18 @@
+[Unit]
+Description=OCI Catcher Pro — Smart Multi-Account Oracle Cloud Instance Catcher
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/oci-catcher-pro
+ExecStart=/opt/oci-catcher-pro/.venv/bin/python /opt/oci-catcher-pro/main.py run
+# Chỉ khởi động lại khi crash hệ thống (exit 1).
+# Dừng vĩnh viễn khi săn thành công (exit 0) hoặc gặp lỗi cấu hình/quota (exit 2, 78)!
+Restart=on-failure
+RestartPreventExitStatus=2 78
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

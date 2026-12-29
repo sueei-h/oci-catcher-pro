@@ -1,0 +1,66 @@
+# ==============================================================================
+# OCI CATCHER PRO v2.0 - CAU HINH DA TAI KHOAN / DA MUC TIEU (config.yaml)
+# Quan ly tap trung nhieu tai khoan OCI tren 1 bang dieu khien Telegram tinh gon.
+# ==============================================================================
+
+telegram:
+  bot_token: "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+  chat_id: "123456789"
+  dashboard_update_seconds: 25
+  interactive_commands: true
+  keep_bot_alive: true
+
+state_dir: "./state"
+log_dir: "./logs"
+log_level: "INFO"
+
+defaults:
+  oci_config_file: "~/.oci/config"
+  ssh_key_file: "~/.ssh/id_ed25519.pub"
+  operating_system: "Canonical Ubuntu"
+  require_home_region: true
+  speed_mode: "adaptive"
+  sweep_all_ads: true
+  ad_step_seconds: 1.5
+  fault_domain_mode: "auto"
+  backoff_429_multiplier: 1.45
+  max_backoff_seconds: 180
+
+profiles:
+  - name: "acc1-payg-arm"
+    enabled: true
+    oci_profile: "DEFAULT"
+    display_name: "arm-main-1"
+    shape: "VM.Standard.A1.Flex"
+    ocpus: 4
+    memory_gb: 24
+    fallback_shapes:
+      - ocpus: 2
+        memory_gb: 12
+      - ocpus: 1
+        memory_gb: 6
+    account_tier: "payg_free_guard"
+    speed_mode: "adaptive"
+
+  - name: "acc2-free-arm"
+    enabled: false
+    oci_profile: "ACC2"
+    display_name: "arm-free-1"
+    shape: "VM.Standard.A1.Flex"
+    ocpus: 2
+    memory_gb: 12
+    fallback_shapes:
+      - ocpus: 1
+        memory_gb: 6
+    account_tier: "free_new"
+    speed_mode: "adaptive"
+
+  - name: "acc1-amd-micro"
+    enabled: false
+    oci_profile: "DEFAULT"
+    display_name: "amd-micro-1"
+    shape: "VM.Standard.E2.1.Micro"
+    ocpus: 1
+    memory_gb: 1
+    account_tier: "payg_free_guard"
+    speed_mode: "balanced"

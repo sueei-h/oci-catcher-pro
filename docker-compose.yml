@@ -1,0 +1,24 @@
+services:
+  oci-catcher-pro:
+    build: .
+    container_name: oci-catcher-pro
+    # `on-failure:5` chỉ tự bật lại khi crash bất ngờ (exit 1),
+    # KHÔNG lặp vô tận khi đã săn xong (exit 0)!
+    restart: on-failure:5
+    env_file:
+      - .env
+    volumes:
+      # Mount thư mục chứa ~/.oci/config và private key (.pem) dạng Read-Only
+      - ~/.oci:/home/catcher/.oci:ro
+      # Mount SSH public key (.pub) dạng Read-Only
+      - ~/.ssh:/home/catcher/.ssh:ro
+      # Lưu giữ vĩnh viễn file khóa chống đẻ trùng máy (.caught.lock) và nhật ký
+      - ./state:/app/state
+      - ./logs:/app/logs
+      # Nếu dùng đa tài khoản với config.yaml, bỏ dấu # dòng dưới:
+      # - ./config.yaml:/app/config.yaml:ro
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
