@@ -354,11 +354,13 @@ class CatcherWorker:
                 return False
             except Exception as exc:
                 err = classify_oci_exception(exc)
-                if not err.is_retryable or preflight_attempt >= 8:
+                # Allow up to 3 retries on 401 during startup to absorb OCI IAM API Key propagation delay (15-60s)
+                is_startup_401 = err.status == 401 and preflight_attempt <= 3
+                if (not err.is_retryable and not is_startup_401) or preflight_attempt >= 8:
                     err.category = RetryCategory.FATAL
                     await self._handle_fatal(err)
                     return False
-                wait_pre = min(60.0, 5.0 * preflight_attempt)
+                wait_pre = min(60.0, 8.0 * preflight_attempt)
                 self.stats.last_error = f"Preflight retry #{preflight_attempt}: {err.short_line()}"
                 logger.warning(
                     "[%s] Loi tam thoi khi khoi tao OCI (%s). Thu lai sau %.0fs...",

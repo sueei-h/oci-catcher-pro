@@ -31,7 +31,7 @@ case "$CMD" in
             exit 0
         fi
         mkdir -p "$APP_DIR/state" "$APP_DIR/logs"
-        nohup "$APP_DIR/.venv/bin/python" "$APP_DIR/main.py" run >> "$LOG_FILE" 2>&1 < /dev/null &
+        nohup "$APP_DIR/.venv/bin/python" "$APP_DIR/main.py" run >/dev/null 2>>"$APP_DIR/logs/daemon.err" </dev/null &
         echo $! > "$PID_FILE"
         echo "[OK] Da bat chay ngam 24/7 (PID $(cat "$PID_FILE")). Dong SSH khong bi tat."
         echo "     Xem log: ./run.sh logs  |  Dung: ./run.sh stop  |  Trang thai: ./run.sh status"
