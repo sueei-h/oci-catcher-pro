@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 from typing import Any, Dict, List, Optional
 
+from oci_catcher import timeutil
 from oci_catcher.models import CaughtInstance
 
 
@@ -44,6 +45,7 @@ class StateLockStore:
             **asdict(caught),
             "console_url": caught.console_url,
             "caught_at_utc": now_utc,
+            "caught_at_local": timeutil.fmt_full(caught.caught_at or None),
         }
         tmp_path = path.with_suffix(".tmp")
         tmp_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")

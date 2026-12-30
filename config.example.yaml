@@ -3,6 +3,9 @@
 # Quan ly tap trung nhieu tai khoan OCI tren 1 bang dieu khien Telegram tinh gon.
 # ==============================================================================
 
+# Mui gio hien thi dong ho tren Telegram va Log (mac dinh: Asia/Ho_Chi_Minh = UTC+7, doi nong qua /tz)
+timezone: "Asia/Ho_Chi_Minh"
+
 telegram:
   bot_token: "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
   chat_id: "123456789"

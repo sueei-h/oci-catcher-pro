@@ -12,6 +12,7 @@ import unittest
 
 import oci
 
+from oci_catcher import timeutil
 from oci_catcher.catcher import CatcherWorker
 from oci_catcher.classifier import classify_oci_exception
 from oci_catcher.config import (
@@ -20,6 +21,7 @@ from oci_catcher.config import (
     TelegramConfig,
     load_from_env,
     load_from_yaml,
+    persist_timezone,
 )
 from oci_catcher.models import (
     AccountTier,
@@ -531,6 +533,56 @@ class TestConfigAndWizardV2(unittest.TestCase):
         svc.validate_quota_guard(snap, ShapeSpec("VM.Standard.A1.Flex", 1.0, 6.0), 50, None)
         with self.assertRaises(ConfigError):
             svc.validate_quota_guard(snap, ShapeSpec("VM.Standard.A1.Flex", 2.0, 12.0), 50, None)
+
+    def test_timezone_sync_and_live_telegram_switch(self) -> None:
+        # Default Asia/Ho_Chi_Minh (UTC+7)
+        name = timeutil.set_timezone("vn")
+        self.assertEqual(name, "Asia/Ho_Chi_Minh")
+        self.assertEqual(timeutil.offset_label(), "UTC+7")
+        # Epoch 2026-12-30 00:00:00 UTC -> 07:00:00 in UTC+7
+        self.assertEqual(timeutil.fmt_clock(1798588800.0), "07:00:00")
+
+        # Switch to Singapore (UTC+8) -> 08:00:00
+        timeutil.set_timezone("sg")
+        self.assertEqual(timeutil.offset_label(), "UTC+8")
+        self.assertEqual(timeutil.fmt_clock(1798588800.0), "08:00:00")
+
+        # Custom numeric offset +05:30
+        norm_off = timeutil.set_timezone("+5:30")
+        self.assertEqual(norm_off, "UTC+5:30")
+
+        # Live /tz command updates active timezone AND persists into .env
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text('OCI_PROFILE="DEFAULT"\n', encoding="utf-8")
+            store = StateLockStore(Path(tmp))
+            w = CatcherWorker(
+                TargetProfileConfig(name="acc1", display_name="arm-1", ssh_public_key="ssh-ed25519 AAAA"),
+                store,
+            )
+            w.stats.last_attempt_ts = 1798588800.0
+            tg = TelegramController(
+                TelegramConfig(bot_token="xxxx", chat_id="xxxx"),
+                [w],
+                state_store=store,
+                config_path=env_file,
+            )
+            asyncio.run(tg._dispatch_command("/tz vn"))
+            self.assertEqual(timeutil.get_timezone_name(), "Asia/Ho_Chi_Minh")
+            self.assertEqual(timeutil.offset_label(), "UTC+7")
+            self.assertIn('TIMEZONE="Asia/Ho_Chi_Minh"', env_file.read_text(encoding="utf-8"))
+
+            dash = tg.render_dashboard()
+            self.assertIn("UTC+7", dash)
+            self.assertIn("Check   : 07:00:00", dash)
+            self.assertIsNone(_EMOJI_RE.search(dash))
+
+            # Also verify YAML timezone persistence
+            yml_file = Path(tmp) / "config.yaml"
+            yml_file.write_text("profiles: []\n", encoding="utf-8")
+            self.assertTrue(persist_timezone(yml_file, "Asia/Singapore"))
+            self.assertIn("Asia/Singapore", yml_file.read_text(encoding="utf-8"))
+            timeutil.set_timezone("Asia/Ho_Chi_Minh")
 
 
 if __name__ == "__main__":

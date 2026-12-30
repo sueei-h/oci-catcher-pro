@@ -11,6 +11,7 @@ from dotenv import dotenv_values
 import yaml
 
 from oci_catcher.models import AccountTier, FaultDomainMode, ShapeSpec, SpeedMode
+from oci_catcher.timeutil import DEFAULT_TIMEZONE, parse_timezone
 
 
 class ConfigError(ValueError):
@@ -206,6 +207,44 @@ class AppConfig:
     state_dir: Path = Path("./state")
     log_dir: Path = Path("./logs")
     log_level: str = "INFO"
+    timezone: str = DEFAULT_TIMEZONE
+    source_path: Optional[Path] = None
+
+
+def _validated_timezone(raw: Any) -> str:
+    try:
+        name, _tz = parse_timezone(_clean_opt_str(raw))
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
+    return name
+
+
+def persist_timezone(path: Optional[Path], tz_name: str) -> bool:
+    """Write TIMEZONE into the active .env or config.yaml so it survives restarts."""
+    if not path or not path.is_file():
+        return False
+    if path.suffix.lower() in (".yaml", ".yml"):
+        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if not isinstance(raw, dict):
+            return False
+        raw["timezone"] = tz_name
+        path.write_text(yaml.safe_dump(raw, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        return True
+
+    lines = path.read_text(encoding="utf-8").splitlines()
+    out: List[str] = []
+    replaced = False
+    for line in lines:
+        if line.strip().startswith("TIMEZONE="):
+            if not replaced:
+                out.append(f'TIMEZONE="{tz_name}"')
+                replaced = True
+            continue
+        out.append(line)
+    if not replaced:
+        out.append(f'TIMEZONE="{tz_name}"')
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    return True
 
 
 def expand_path(raw: str) -> Path:
@@ -468,6 +507,8 @@ def load_from_env(env_file: Optional[Path] = None) -> AppConfig:
         state_dir=expand_path(str(get("STATE_DIR", default="./state"))),
         log_dir=expand_path(str(get("LOG_DIR", default="./logs"))),
         log_level=str(get("LOG_LEVEL", default="INFO")),
+        timezone=_validated_timezone(get("TIMEZONE", "DISPLAY_TIMEZONE", default=DEFAULT_TIMEZONE)),
+        source_path=env_file if env_file and env_file.is_file() else None,
     )
 
 
@@ -572,6 +613,10 @@ def load_from_yaml(yaml_path: Path) -> AppConfig:
         state_dir=expand_path(str(raw.get("state_dir", "./state"))),
         log_dir=expand_path(str(raw.get("log_dir", "./logs"))),
         log_level=str(raw.get("log_level", "INFO")),
+        timezone=_validated_timezone(
+            os.environ.get("TIMEZONE") or raw.get("timezone") or DEFAULT_TIMEZONE
+        ),
+        source_path=yaml_path,
     )
 
 

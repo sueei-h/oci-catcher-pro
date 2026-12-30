@@ -11,16 +11,23 @@ Design principles:
 from __future__ import annotations
 
 import asyncio
-import datetime
 import html
 import logging
 import time
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import requests
 
+from oci_catcher import timeutil
 from oci_catcher.catcher import CatcherWorker
-from oci_catcher.config import ConfigError, TelegramConfig, parse_speed_mode, parse_tier
+from oci_catcher.config import (
+    ConfigError,
+    TelegramConfig,
+    parse_speed_mode,
+    parse_tier,
+    persist_timezone,
+)
 from oci_catcher.log_utils import get_recent_logs
 from oci_catcher.models import (
     CaughtInstance,
@@ -61,11 +68,13 @@ class TelegramController:
         workers: List[CatcherWorker],
         state_store: Optional[StateLockStore] = None,
         shutdown_callback: Optional[Callable[[], None]] = None,
+        config_path: Optional[Path] = None,
     ) -> None:
         self.cfg = config
         self.workers: Dict[str, CatcherWorker] = {w.cfg.name: w for w in workers}
         self.state_store = state_store
         self._shutdown_callback = shutdown_callback
+        self._config_path = config_path
         self._selected_scope: str = "ALL"
 
         self._session = requests.Session()
@@ -228,6 +237,7 @@ class TelegramController:
                     {"command": "quota", "description": "Xem han muc Free Tier hien tai"},
                     {"command": "instances", "description": "Danh sach VPS dang chay tren OCI"},
                     {"command": "log", "description": "Xem log gan nhat (/log [so_dong])"},
+                    {"command": "tz", "description": "Mui gio hien thi (/tz vn | sg | utc | +7)"},
                     {"command": "help", "description": "Danh sach lenh"},
                 ]
             },
@@ -286,14 +296,15 @@ class TelegramController:
     def render_dashboard(self) -> str:
         """Render clean, pixel-aligned, zero-icon dashboard supporting 1 to N accounts."""
         uptime = _format_duration(time.monotonic() - self._started_at)
-        now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%H:%M:%S UTC")
+        now_label = f"{timeutil.fmt_clock()} {timeutil.offset_label()}"
+        now_ts = time.time()
 
         total = len(self.workers)
         active = sum(1 for w in self.workers.values() if w.stats.status in ("RUNNING", "THROTTLED", "INIT"))
         caught_cnt = sum(1 for w in self.workers.values() if w.stats.status == "CAUGHT")
 
         lines: List[str] = [
-            f"<b>OCI CATCHER</b> | <code>{uptime}</code> | <code>{now_utc}</code>",
+            f"<b>OCI CATCHER</b> | <code>{now_label}</code> | Up <code>{uptime}</code>",
         ]
         if total > 1:
             lines.append(
@@ -335,6 +346,8 @@ class TelegramController:
                 priv_str = f" (priv {st.caught.private_ip})" if st.caught.private_ip else ""
                 card.append(f"IP      : {ip_str}{priv_str}")
                 card.append(f"Result  : {st.caught.attempts} tries ({_format_duration(st.caught.elapsed_seconds)})")
+                if st.caught.caught_at:
+                    card.append(f"Caught  : {timeutil.fmt_full(st.caught.caught_at)}")
             elif st.status == "STOPPED":
                 reason = (st.fatal_reason or st.last_error)[:95]
                 card.append(f"Tries   : {st.attempts}")
@@ -350,10 +363,12 @@ class TelegramController:
                 card.append(
                     f"Errors  : Cap {st.capacity_errors} | 429 {st.throttle_429_errors} | Net {st.network_errors}"
                 )
-                ad_tag = f"{st.current_ad} " if st.current_ad and st.ad_count > 1 else ""
-                time_tag = f" ({ad_tag}{st.last_attempt_utc})" if st.last_attempt_utc != "-" else ""
-                short_err = st.last_error[:58] + ("..." if len(st.last_error) > 58 else "")
-                card.append(f"Last    : {short_err}{time_tag}")
+                if st.last_attempt_ts:
+                    ad_tag = f" | {st.current_ad}" if st.current_ad and st.ad_count > 1 else ""
+                    ago = timeutil.fmt_ago(now_ts - st.last_attempt_ts)
+                    card.append(f"Check   : {timeutil.fmt_clock(st.last_attempt_ts)} ({ago} ago){ad_tag}")
+                short_err = st.last_error[:64] + ("..." if len(st.last_error) > 64 else "")
+                card.append(f"Last    : {short_err}")
 
             lines.append("<pre>" + _esc("\n".join(card)) + "</pre>")
 
@@ -377,6 +392,7 @@ class TelegramController:
             f"Private : {caught.private_ip or '-'}",
             f"OCID    : {caught.instance_id}",
             f"Tries   : {caught.attempts} ({_format_duration(caught.elapsed_seconds)})",
+            f"Time    : {timeutil.fmt_full(caught.caught_at or None)}",
         ]
         lines = [
             "<b>INSTANCE CREATED</b>",
@@ -397,6 +413,7 @@ class TelegramController:
         detail_rows = [
             f"Profile : {stats.profile_name} ({stats.display_name})",
             f"Error   : {error.short_line()}",
+            f"Time    : {timeutil.fmt_full()}",
         ]
         lines = [
             "<b>WORKER STOPPED</b>",
@@ -585,6 +602,7 @@ class TelegramController:
             "<code>/quota [profile|all]</code> - Kiem tra han muc tai khoan OCI\n"
             "<code>/instances [profile|all]</code> - Xem danh sach VPS va IP tren OCI\n"
             "<code>/log [so_dong]</code> - Xem log gan nhat\n"
+            "<code>/tz [vn|sg|utc|+7|Asia/Ho_Chi_Minh]</code> - Xem / doi mui gio hien thi\n"
             "<code>/stopbot</code> - Tat hoan toan tien trinh"
         )
 
@@ -594,7 +612,7 @@ class TelegramController:
         body = "\n".join(recent) if recent else "(No logs)"
         if len(body) > 3500:
             body = body[-3500:]
-        return f"<b>RECENT LOGS ({len(recent)})</b>\n<pre>{_esc(body)}</pre>"
+        return f"<b>RECENT LOGS ({len(recent)}, {timeutil.offset_label()})</b>\n<pre>{_esc(body)}</pre>"
 
     async def _render_quota_report(self, targets: List[CatcherWorker]) -> str:
         lines = ["<b>OCI QUOTA</b>", ""]
@@ -834,6 +852,28 @@ class TelegramController:
                 except ValueError:
                     pass
             await _reply(self._render_logs_report(count))
+
+        elif cmd == "/tz":
+            if not args:
+                await _reply(
+                    f"Timezone: <code>{_esc(timeutil.get_timezone_name())}</code> "
+                    f"(<code>{timeutil.offset_label()}</code>)\n"
+                    f"Now: <code>{timeutil.fmt_full()}</code>\n"
+                    "Doi: <code>/tz vn</code> | <code>/tz sg</code> | <code>/tz utc</code> | <code>/tz +7</code>"
+                )
+                return
+            try:
+                new_tz = timeutil.set_timezone(" ".join(args))
+            except ValueError as exc:
+                await _reply(f"Loi: <code>{_esc(exc)}</code>")
+                return
+            saved = persist_timezone(self._config_path, new_tz)
+            await self.refresh_dashboard(force=True)
+            await _reply(
+                f"Timezone: <code>{_esc(new_tz)}</code> (<code>{timeutil.offset_label()}</code>)\n"
+                f"Now: <code>{timeutil.fmt_full()}</code>"
+                + ("" if saved else "\n(Chi ap dung tam thoi, khong ghi duoc file cau hinh)")
+            )
 
         elif cmd == "/stopbot":
             await _reply("Dang tat tien trinh OCI Catcher...", with_close=False)

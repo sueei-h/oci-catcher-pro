@@ -5,7 +5,6 @@ Fault Domain Probing, Idempotent Retry Tokens, and Live Instance Reconciliation.
 from __future__ import annotations
 
 import asyncio
-import datetime
 import inspect
 import logging
 import secrets
@@ -431,9 +430,7 @@ class CatcherWorker:
                 self.stats.current_ad = _short_ad(current_ad)
                 self.stats.current_fd = current_fd or "auto"
                 self.stats.current_shape = current_shape.compact_label()
-                self.stats.last_attempt_utc = datetime.datetime.now(
-                    datetime.timezone.utc
-                ).strftime("%H:%M:%S")
+                self.stats.last_attempt_ts = time.time()
 
                 try:
                     instance_data = await asyncio.to_thread(
@@ -573,6 +570,7 @@ class CatcherWorker:
         instance_id = getattr(instance_data, "id", "unknown")
         initial_state = getattr(instance_data, "lifecycle_state", "PROVISIONING") or "PROVISIONING"
         elapsed = time.monotonic() - self.stats.started_monotonic
+        caught_at = time.time()
 
         logger.info("[%s] TAO INSTANCE THANH CONG: %s. Dang lay Public IP...", self.cfg.name, instance_id)
 
@@ -591,6 +589,7 @@ class CatcherWorker:
             attempts=max(1, self.stats.attempts),
             cycles=max(1, self.stats.cycles),
             elapsed_seconds=elapsed,
+            caught_at=caught_at,
         )
         self.state_store.write_caught(preliminary, record_history=False)
 
@@ -617,6 +616,7 @@ class CatcherWorker:
             attempts=max(1, self.stats.attempts),
             cycles=max(1, self.stats.cycles),
             elapsed_seconds=elapsed,
+            caught_at=caught_at,
         )
         lock_path = self.state_store.write_caught(caught, record_history=True)
         self.stats.caught = caught

@@ -10,7 +10,7 @@ import signal
 import sys
 from typing import List, Optional
 
-from oci_catcher import __version__
+from oci_catcher import __version__, timeutil
 from oci_catcher.catcher import CatcherWorker
 from oci_catcher.config import AppConfig, ConfigError, expand_path, load_config
 from oci_catcher.log_utils import setup_logging
@@ -222,6 +222,7 @@ async def _run_async(app_cfg: AppConfig, unlock: bool = False, exit_on_complete:
         workers=workers,
         state_store=store,
         shutdown_callback=_request_shutdown,
+        config_path=app_cfg.source_path,
     )
     for w in workers:
         w.callbacks = tg
@@ -289,6 +290,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         app_cfg = load_config(config_path=args.config, env_path=args.env_file)
         _filter_profiles(app_cfg, args.profile)
+        timeutil.set_timezone(app_cfg.timezone)
     except ConfigError as exc:
         print(f"[CONFIG ERROR] {exc}", file=sys.stderr)
         return ExitCodes.USAGE_OR_CONFIG_ERROR
@@ -306,6 +308,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     setup_logging(log_dir=app_cfg.log_dir, level=app_cfg.log_level)
 
     if cmd == "check":
+        print(f"Display timezone: {timeutil.get_timezone_name()} ({timeutil.offset_label()}) | Now: {timeutil.fmt_full()}")
         return cmd_check(app_cfg)
     if cmd == "instances":
         return cmd_instances(app_cfg)

@@ -8,7 +8,9 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 import re
 import sys
-from typing import Deque, List
+from typing import Deque, List, Optional
+
+from oci_catcher import timeutil
 
 
 _BOT_TOKEN_RE = re.compile(r"bot\d{6,15}:[A-Za-z0-9_-]{20,}", re.IGNORECASE)
@@ -21,6 +23,13 @@ class SecretRedactingFilter(logging.Filter):
         if isinstance(record.msg, str) and "bot" in record.msg.lower():
             record.msg = _BOT_TOKEN_RE.sub("bot<REDACTED>", record.msg)
         return True
+
+
+class TzFormatter(logging.Formatter):
+    """Formats record timestamps in the active display timezone (hot-switchable via /tz)."""
+
+    def formatTime(self, record: logging.LogRecord, datefmt: Optional[str] = None) -> str:
+        return timeutil.from_timestamp(record.created).strftime(datefmt or "%Y-%m-%d %H:%M:%S")
 
 
 class RingBufferHandler(logging.Handler):
@@ -57,7 +66,7 @@ def setup_logging(
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / "oci-catcher.log"
 
-    fmt = logging.Formatter(
+    fmt = TzFormatter(
         fmt="%(asctime)s [%(levelname)s] %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
@@ -84,7 +93,7 @@ def setup_logging(
 
     ring_handler = RingBufferHandler(capacity=200)
     ring_handler.setFormatter(
-        logging.Formatter(fmt="%(asctime)s %(levelname)s: %(message)s", datefmt="%H:%M:%S")
+        TzFormatter(fmt="%(asctime)s %(levelname)s: %(message)s", datefmt="%H:%M:%S")
     )
     ring_handler.addFilter(redact_filter)
     root.addHandler(ring_handler)

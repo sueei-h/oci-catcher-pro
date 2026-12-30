@@ -250,6 +250,7 @@ class CaughtInstance:
     attempts: int = 1
     cycles: int = 1
     elapsed_seconds: float = 0.0
+    caught_at: float = 0.0  # epoch seconds (rendered in display timezone)
 
     @property
     def console_url(self) -> str:
@@ -280,7 +281,7 @@ class WorkerStats:
     server_errors: int = 0
     consecutive_unknown: int = 0
     last_error: str = "-"
-    last_attempt_utc: str = "-"
+    last_attempt_ts: float = 0.0  # epoch seconds (rendered in display timezone)
     current_base_delay: float = 0.0
     next_wait_seconds: float = 0.0
     started_monotonic: float = 0.0

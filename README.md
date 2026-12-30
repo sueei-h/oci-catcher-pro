@@ -75,4 +75,5 @@ python main.py discover               # In mau .env tu dong do tim tu OCI
 | `/quota [profile]` | Xem han muc OCPU, RAM, Storage Free Tier truc tiep tu OCI |
 | `/instances [profile]` | Xem danh sach VPS va Public IP tren OCI |
 | `/log [so_dong]` | Xem log gan nhat |
+| `/tz [vn\|sg\|utc\|+7\|Asia/Ho_Chi_Minh]` | Xem hoac doi nong mui gio hien thi dong ho (tu luu vao cau hinh) |
 | `/stopbot` | Tat hoan toan tien trinh tu xa |
